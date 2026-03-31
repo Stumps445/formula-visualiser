@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Formula Visualiser</title>
+<!-- Office JS is the ONE required external script - it must come from Microsoft's CDN -->
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --blue:#185FA5;--blue-bg:#E6F1FB;--blue-border:#B5D4F4;
+  --border:#e0ddd6;--text:#1a1a18;--muted:#6b6960;--hint:#9c9a92;
+  --bg:#fff;--bg2:#f8f7f4;--bg3:#f2f0eb;
+  --red:#A32D2D;--red-bg:#FCEBEB;--red-border:#F7C1C1;
+  --green:#3B9E6E;
+  --r:8px;--rl:12px;
+}
+body{font-family:"Segoe UI",system-ui,sans-serif;font-size:13px;color:var(--text);background:var(--bg);min-height:100vh;display:flex;flex-direction:column}
+/* Header */
+.hdr{padding:14px 16px 12px;border-bottom:0.5px solid var(--border);display:flex;align-items:center;gap:10px}
+.hdr-ico{width:28px;height:28px;background:var(--blue);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.hdr-title{font-size:14px;font-weight:600}
+.hdr-sub{font-size:11px;color:var(--hint);margin-top:1px}
+/* Content */
+.content{flex:1;padding:14px 16px;overflow-y:auto}
+/* Status */
+.status{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--r);margin-bottom:14px;font-size:12px;color:var(--muted)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--hint);flex-shrink:0;transition:background .3s}
+.dot.ok{background:var(--green)}.dot.err{background:var(--red)}
+/* Cell pill */
+.pill{display:inline-flex;align-items:center;padding:4px 10px;background:var(--blue-bg);border:0.5px solid var(--blue-border);border-radius:999px;font-size:11px;font-weight:600;color:var(--blue);margin-bottom:10px}
+/* Formula mono box */
+.fbox{font-family:"Cascadia Code","Consolas",monospace;font-size:11.5px;color:var(--muted);background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--r);padding:8px 10px;margin-bottom:14px;word-break:break-all;line-height:1.5}
+/* Label */
+.lbl{font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--hint);margin-bottom:8px}
+/* Render card */
+.rcard{background:var(--bg);border:0.5px solid var(--border);border-radius:var(--rl);padding:20px 14px;display:flex;align-items:center;justify-content:center;min-height:90px;overflow-x:auto}
+/* Empty */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:40px 20px;text-align:center}
+.empty p{font-size:12px;color:var(--hint);line-height:1.5}
+/* Error */
+.ebox{background:var(--red-bg);border:0.5px solid var(--red-border);border-radius:var(--r);padding:10px 12px;font-size:12px;color:var(--red);line-height:1.5}
+/* Footer */
+.footer{padding:10px 16px 14px;border-top:0.5px solid var(--border)}
+.btn{width:100%;padding:9px 16px;background:var(--blue);color:#fff;border:none;border-radius:var(--r);font-size:13px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:opacity .15s}
+.btn:hover{opacity:.88}.btn:active{opacity:.75}.btn:disabled{opacity:.4;cursor:not-allowed}
+/* Divider */
+.div{display:flex;align-items:center;gap:8px;margin:14px 0 10px;color:var(--hint);font-size:11px}
+.div::before,.div::after{content:'';flex:1;height:0.5px;background:var(--border)}
+/* Manual input */
+.irow{display:flex;gap:6px}
+.irow input{flex:1;font-family:"Cascadia Code","Consolas",monospace;font-size:12px;padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--r);background:var(--bg);color:var(--text);outline:none;transition:border-color .15s}
+.irow input:focus{border-color:var(--blue)}
+.btn2{padding:7px 12px;background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--r);font-size:12px;font-weight:500;color:var(--muted);cursor:pointer;white-space:nowrap;transition:background .15s}
+.btn2:hover{background:var(--bg3)}
+/* SVG math output */
+.math-svg{display:block;margin:0 auto;overflow:visible}
+</style>
+</head>
+<body>
+
+<div class="hdr">
+  <div class="hdr-ico">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+      <path d="M2 4h12M2 8h8M2 12h10" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div>
+    <div class="hdr-title">Formula Visualiser</div>
+    <div class="hdr-sub">Select a cell to render its formula</div>
+  </div>
+</div>
+
+<div class="content">
+  <div class="status" id="status">
+    <div class="dot" id="dot"></div>
+    <span id="stxt">Connecting to Excel…</span>
+  </div>
+  <div id="out">
+    <div class="empty">
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="#9c9a92" stroke-width="1.5">
+        <rect x="4" y="4" width="24" height="24" rx="3"/>
+        <path d="M10 16h12M10 11h6"/>
+      </svg>
+      <p>Select a cell containing a formula,<br>then click <strong>Read Selected Cell</strong></p>
+    </div>
+  </div>
+  <div class="div">or enter manually</div>
+  <div class="irow">
+    <input type="text" id="minput" placeholder="=SUM(A1:A10)/COUNT(A1:A10)"/>
+    <button class="btn2" onclick="doManual()">Go</button>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="btn" id="rbtn" onclick="readCell()" disabled>
+    <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+      <path d="M6.5 1v11M2 5l4.5-4 4.5 4" stroke="#fff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Read Selected Cell
+  </button>
+</div>
+
+<script>
+/* =====================================================================
+   SECTION 1 — OFFICE JS INTEGRATION
+   ===================================================================== */
+Office.onReady(function(info){
+  if(info.host===Office.HostType.Excel){
+    setSt('ok','Excel connected — select a cell');
+    document.getElementById('rbtn').disabled=false;
+    Excel.run(async ctx=>{
+      ctx.workbook.onSelectionChanged.add(readCell);
+      await ctx.sync();
+    });
+  } else {
+    setSt('err','Please open this add-in in Excel');
+  }
+});
+
+async function readCell(){
+  try{
+    await Excel.run(async ctx=>{
+      const r=ctx.workbook.getSelectedRange();
+      r.load(['formulas','address']);
+      await ctx.sync();
+      const f=r.formulas[0][0];
+      const addr=r.address.split('!').pop();
+      if(typeof f==='string'&&f.startsWith('=')){
+        setSt('ok','Cell '+addr);
+        render(f,addr);
+      } else {
+        setSt('','Cell '+addr+' has no formula');
+        showEmpty('Cell <strong>'+addr+'</strong> has no formula');
+      }
+    });
+  } catch(e){ setSt('err','Error reading cell'); showErr(e.message); }
+}
+
+function doManual(){
+  const v=document.getElementById('minput').value.trim();
+  if(!v)return;
+  render(v.startsWith('=')?v:'='+v,null);
+}
+document.getElementById('minput').addEventListener('keydown',e=>{if(e.key==='Enter')doManual();});
+
+function setSt(cls,msg){
+  document.getElementById('stxt').textContent=msg;
+  document.getElementById('dot').className='dot'+(cls?' '+cls:'');
+}
+function mk(tag,cls,html){
+  const d=document.createElement(tag);
+  if(cls)d.className=cls;
+  if(html!==undefined)d.innerHTML=html;
+  return d;
+}
+function showEmpty(html){document.getElementById('out').innerHTML='<div class="empty"><p>'+html+'</p></div>';}
+function showErr(msg){document.getElementById('out').innerHTML='<div class="ebox">'+msg+'</div>';}
+
+function render(formula,addr){
+  try{
+    const ast=parse(tokenise(formula));
+    const box=layout(ast);
+    const svgEl=renderBox(box);
+    const out=document.getElementById('out');
+    out.innerHTML='';
+    if(addr){const p=mk('div','pill');p.textContent=addr;out.appendChild(p);}
+    out.appendChild(mk('div','lbl','Excel formula'));
+    const fb=mk('div','fbox');fb.textContent=formula;out.appendChild(fb);
+    out.appendChild(mk('div','lbl','Mathematical notation'));
+    const card=mk('div','rcard');
+    card.appendChild(svgEl);
+    out.appendChild(card);
+  } catch(e){ showErr('Could not parse: '+e.message); }
+}
+
+/* =====================================================================
+   SECTION 2 — TOKENISER
+   ===================================================================== */
+function tokenise(src){
+  src=src.trim().replace(/^=/,'');
+  const T=[];let i=0;
+  while(i<src.length){
+    const c=src[i];
+    if(/\s/.test(c)){i++;continue;}
+    if(/[A-Za-z_]/.test(c)){
+      let j=i;while(j<src.length&&/[\w]/.test(src[j]))j++;
+      T.push({t:'ID',v:src.slice(i,j)});i=j;
+    } else if(/\d/.test(c)||(c==='.'&&/\d/.test(src[i+1]||''))){
+      let j=i;while(j<src.length&&/[\d.]/.test(src[j]))j++;
+      T.push({t:'N',v:src.slice(i,j)});i=j;
+    } else if(c==='"'){
+      let j=i+1;while(j<src.length&&src[j]!=='"')j++;
+      T.push({t:'S',v:src.slice(i+1,j)});i=j+1;
+    } else if(c===':'){T.push({t:'COL'});i++;}
+    else if(c==='('){T.push({t:'LP'});i++;}
+    else if(c===')'){T.push({t:'RP'});i++;}
+    else if(c===','){T.push({t:'CM'});i++;}
+    else if(c==='^'){T.push({t:'POW'});i++;}
+    else if('+-'.includes(c)){T.push({t:'ADD',v:c});i++;}
+    else if('*/'.includes(c)){T.push({t:'MUL',v:c});i++;}
+    else if(c==='>'&&src[i+1]==='='){T.push({t:'CMP',v:'≥'});i+=2;}
+    else if(c==='<'&&src[i+1]==='='){T.push({t:'CMP',v:'≤'});i+=2;}
+    else if(c==='<'&&src[i+1]==='>'){T.push({t:'CMP',v:'≠'});i+=2;}
+    else if(c==='>'){T.push({t:'CMP',v:'>'});i++;}
+    else if(c==='<'){T.push({t:'CMP',v:'<'});i++;}
+    else if(c==='='){T.push({t:'CMP',v:'='});i++;}
+    else i++;
+  }
+  return T;
+}
+
+/* =====================================================================
+   SECTION 3 — PARSER  (→ AST)
+   ===================================================================== */
+function parse(T){
+  let p=0;
+  const pk=()=>T[p];
+  const eat=t=>{if(t&&pk()?.t!==t)throw new Error('Expected '+t);return T[p++];};
+  const isRng=(a,b)=>/^[A-Z]+\d+$/.test(a?.v?.toUpperCase())&&b?.t==='COL';
+
+  function expr(){return cmp();}
+  function cmp(){let l=add();while(pk()?.t==='CMP'){const op=eat().v;l={k:'BIN',op,l,r:add()};}return l;}
+  function add(){let l=mul();while(pk()?.t==='ADD'){const op=eat().v;l={k:'BIN',op,l,r:mul()};}return l;}
+  function mul(){let l=pow();while(pk()?.t==='MUL'){const op=eat().v;l={k:'BIN',op,l,r:pow()};}return l;}
+  function pow(){let l=un();if(pk()?.t==='POW'){eat();l={k:'POW',base:l,exp:un()};}return l;}
+  function un(){if(pk()?.t==='ADD'&&pk().v==='-'){eat();return{k:'NEG',a:un()};}return atom();}
+  function atom(){
+    const tk=pk();if(!tk)throw new Error('Unexpected end');
+    if(tk.t==='LP'){eat();const inner=expr();eat('RP');return{k:'GRP',a:inner};}
+    if(tk.t==='N'){eat();return{k:'NUM',v:tk.v};}
+    if(tk.t==='S'){eat();return{k:'STR',v:tk.v};}
+    if(tk.t==='ID'){
+      eat();const up=tk.v.toUpperCase();
+      if(isRng(tk,pk())){eat('COL');const e2=eat('ID');return{k:'RNG',a:up,b:e2.v.toUpperCase()};}
+      if(/^[A-Z]+\d+$/.test(up))return{k:'CEL',v:up};
+      if(pk()?.t==='LP'){
+        eat('LP');const args=[];
+        while(pk()?.t!=='RP'){args.push(expr());if(pk()?.t==='CM')eat();}
+        eat('RP');return{k:'FN',name:up,args};
+      }
+      return{k:'SYM',v:up};
+    }
+    throw new Error('Unexpected: '+(tk.v||tk.t));
+  }
+  return expr();
+}
+
+/* =====================================================================
+   SECTION 4 — LAYOUT ENGINE  (AST → Box tree with metrics)
+   A Box = { w, h, baseline, draw(ctx, x, y) }
+   baseline = y offset from box top to the mathematical baseline
+   ===================================================================== */
+
+// Font metrics (approximate for "Segoe UI" at base size)
+const FS=22;        // base font size px
+const FSS=15;       // small (cell refs, superscripts)
+const FSSS=13;      // tiny
+const LH=FS*1.2;   // line height
+
+function textBox(text,size,color,bold){
+  size=size||FS;color=color||'#1a1a18';bold=bold||false;
+  const w=measureText(text,size,bold);
+  const h=size*1.3;
+  const base=size; // baseline from top ≈ font-size
+  return{w,h,base,draw(svg,x,y){
+    const t=svgEl('text');
+    t.setAttribute('x',x);
+    t.setAttribute('y',y+base-size*0.15);
+    t.setAttribute('font-size',size);
+    t.setAttribute('fill',color);
+    t.setAttribute('font-family','"Segoe UI","Helvetica Neue",Arial,sans-serif');
+    if(bold)t.setAttribute('font-weight','600');
+    t.textContent=text;
+    svg.appendChild(t);
+  }};
+}
+
+// Rough character width table
+function measureText(text,size,bold){
+  const ratio=bold?0.62:0.56;
+  let w=0;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if('ilj1:.,!|'.includes(c))w+=0.32;
+    else if('mwMW'.includes(c))w+=0.82;
+    else if(' '.includes(c))w+=0.28;
+    else w+=ratio;
+  }
+  return Math.ceil(w*size)+2;
+}
+
+function hbox(boxes,gap){
+  gap=gap||0;
+  // align all boxes on their baselines
+  const maxBase=Math.max(...boxes.map(b=>b.base));
+  const maxBelow=Math.max(...boxes.map(b=>b.h-b.base));
+  const h=maxBase+maxBelow;
+  const base=maxBase;
+  let totalW=boxes.reduce((s,b)=>s+b.w,0)+gap*(boxes.length-1);
+  return{w:totalW,h,base,draw(svg,x,y){
+    let cx=x;
+    for(const b of boxes){
+      b.draw(svg,cx,y+(base-b.base));
+      cx+=b.w+gap;
+    }
+  }};
+}
+
+function vbox(boxes,gap){
+  gap=gap||0;
+  const w=Math.max(...boxes.map(b=>b.w));
+  const h=boxes.reduce((s,b)=>s+b.h,0)+gap*(boxes.length-1);
+  // baseline = centre of the whole thing (for inline use)
+  const base=h/2;
+  return{w,h,base,draw(svg,x,y){
+    let cy=y;
+    for(const b of boxes){
+      const bx=x+(w-b.w)/2;
+      b.draw(svg,bx,cy);
+      cy+=b.h+gap;
+    }
+  }};
+}
+
+function fracBox(num,den){
+  const W=Math.max(num.w,den.w)+8;
+  const barY=num.h+4; // bar position from top
+  const h=num.h+8+den.h;
+  const base=barY+2; // baseline on the bar
+  return{w:W+4,h,base,draw(svg,x,y){
+    // numerator centred
+    num.draw(svg,x+2+(W-num.w)/2,y);
+    // bar
+    const line=svgEl('line');
+    line.setAttribute('x1',x+2);line.setAttribute('y1',y+barY);
+    line.setAttribute('x2',x+2+W);line.setAttribute('y2',y+barY);
+    line.setAttribute('stroke','#1a1a18');line.setAttribute('stroke-width','1');
+    svg.appendChild(line);
+    // denominator centred
+    den.draw(svg,x+2+(W-den.w)/2,y+barY+4);
+  }};
+}
+
+function sqrtBox(inner){
+  const pad=4;
+  const iw=inner.w+pad*2;
+  const ih=inner.h+pad*2;
+  const tickW=FS*0.7; // width of the radical tick
+  const W=tickW+iw;
+  const H=ih+2;
+  const base=inner.base+pad+2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    // draw radical symbol path: short low tick, up to cap, across top, down
+    const x0=x, y0=y+H;
+    const x1=x+tickW*0.35, y1=y+H-4;
+    const x2=x+tickW*0.6, y2=y+H;
+    const x3=x+tickW, y3=y+2;
+    const x4=x+W, y4=y+2;
+    const path=svgEl('path');
+    path.setAttribute('d',`M${x0},${y0-8} L${x1},${y1} L${x2},${y2} L${x3},${y3} L${x4},${y4}`);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke','#1a1a18');
+    path.setAttribute('stroke-width','1.2');
+    path.setAttribute('stroke-linejoin','round');
+    svg.appendChild(path);
+    // content
+    inner.draw(svg,x+tickW+pad,y+pad+2);
+  }};
+}
+
+function supBox(base_box,sup_box){
+  // superscript: sup sits top-right of base, smaller
+  const W=base_box.w+sup_box.w;
+  const H=Math.max(base_box.h,sup_box.h+4);
+  const base=base_box.base;
+  return{w:W,h:H,base,draw(svg,x,y){
+    base_box.draw(svg,x,y+(H-base_box.h));
+    sup_box.draw(svg,x+base_box.w,y);
+  }};
+}
+
+function parenBox(inner,big){
+  big=big!==false;
+  const ph=big?inner.h:inner.h*0.85;
+  const pw=big?Math.max(8,inner.h*0.22):7;
+  const W=inner.w+pw*2;
+  const H=Math.max(inner.h+4,ph+4);
+  const base=inner.base+2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    const cy=y+(H-ph)/2;
+    drawParen(svg,x,cy,pw,ph,'(');
+    inner.draw(svg,x+pw,y+2);
+    drawParen(svg,x+pw+inner.w,cy,pw,ph,')');
+  }};
+}
+
+function absBox(inner){
+  const pw=5;
+  const W=inner.w+pw*2;
+  const H=inner.h+4;
+  const base=inner.base+2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    const line1=svgEl('line');
+    line1.setAttribute('x1',x+1);line1.setAttribute('y1',y+2);
+    line1.setAttribute('x2',x+1);line1.setAttribute('y2',y+H-2);
+    line1.setAttribute('stroke','#1a1a18');line1.setAttribute('stroke-width','1');
+    svg.appendChild(line1);
+    inner.draw(svg,x+pw,y+2);
+    const line2=svgEl('line');
+    line2.setAttribute('x1',x+pw+inner.w+pw-1);line2.setAttribute('y1',y+2);
+    line2.setAttribute('x2',x+pw+inner.w+pw-1);line2.setAttribute('y2',y+H-2);
+    line2.setAttribute('stroke','#1a1a18');line2.setAttribute('stroke-width','1');
+    svg.appendChild(line2);
+  }};
+}
+
+function drawParen(svg,x,y,w,h,which){
+  // Bezier curved paren
+  const open=which==='(';
+  const cx=open?x+w:x; // control x
+  const path=svgEl('path');
+  if(open){
+    path.setAttribute('d',
+      `M${x+w},${y} C${x},${y} ${x},${y+h} ${x+w},${y+h}`);
+  } else {
+    path.setAttribute('d',
+      `M${x},${y} C${x+w},${y} ${x+w},${y+h} ${x},${y+h}`);
+  }
+  path.setAttribute('fill','none');
+  path.setAttribute('stroke','#1a1a18');
+  path.setAttribute('stroke-width','1.2');
+  svg.appendChild(path);
+}
+
+function caseBox(condition,truePart,falsePart){
+  // { truePart  if condition
+  // { falsePart  otherwise
+  const gap=6;
+  const col1W=Math.max(truePart.w,falsePart.w);
+  const ifBox=hbox([truePart,textBox(' if ',FS,'#6b6960'),condition],4);
+  const otherwiseBox=hbox([falsePart,textBox(' otherwise',FS,'#6b6960')],4);
+  const col1=vbox([ifBox,otherwiseBox],gap);
+  const braceH=col1.h+8;
+  const W=20+col1.w;
+  const H=braceH;
+  const base=H/2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    drawBrace(svg,x,y,14,H);
+    col1.draw(svg,x+18,y+4);
+  }};
+}
+
+function drawBrace(svg,x,y,w,h){
+  // left curly brace
+  const mid=y+h/2;
+  const r=Math.min(6,h*0.1);
+  const path=svgEl('path');
+  path.setAttribute('d',
+    `M${x+w},${y+r} Q${x+w},${y} ${x+w-r},${y} L${x+r},${y} Q${x},${y} ${x},${y+r}`+
+    ` L${x},${mid-r} Q${x},${mid} ${x-r},${mid} Q${x},${mid} ${x},${mid+r}`+
+    ` L${x},${y+h-r} Q${x},${y+h} ${x+r},${y+h} L${x+w-r},${y+h} Q${x+w},${y+h} ${x+w},${y+h-r}`
+  );
+  path.setAttribute('fill','none');
+  path.setAttribute('stroke','#1a1a18');
+  path.setAttribute('stroke-width','1.2');
+  svg.appendChild(path);
+}
+
+function sumBox(content){
+  // Big Σ with content
+  const sigW=FS*1.1,sigH=FS*1.4;
+  const W=sigW+8+content.w;
+  const H=Math.max(sigH,content.h);
+  const base=H/2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    const t=svgEl('text');
+    t.setAttribute('x',x);t.setAttribute('y',y+sigH*0.82);
+    t.setAttribute('font-size',sigH);t.setAttribute('fill','#1a1a18');
+    t.setAttribute('font-family','"Segoe UI","Helvetica Neue",Arial,sans-serif');
+    t.textContent='Σ';svg.appendChild(t);
+    content.draw(svg,x+sigW+4,y+(H-content.h)/2);
+  }};
+}
+
+function prodBox(content){
+  const sigW=FS*1.1,sigH=FS*1.4;
+  const W=sigW+8+content.w;
+  const H=Math.max(sigH,content.h);
+  const base=H/2;
+  return{w:W,h:H,base,draw(svg,x,y){
+    const t=svgEl('text');
+    t.setAttribute('x',x);t.setAttribute('y',y+sigH*0.82);
+    t.setAttribute('font-size',sigH);t.setAttribute('fill','#1a1a18');
+    t.setAttribute('font-family','"Segoe UI","Helvetica Neue",Arial,sans-serif');
+    t.textContent='∏';svg.appendChild(t);
+    content.draw(svg,x+sigW+4,y+(H-content.h)/2);
+  }};
+}
+
+function floorBox(inner){return floorCeilBox(inner,'floor');}
+function ceilBox(inner){return floorCeilBox(inner,'ceil');}
+function floorCeilBox(inner,type){
+  const pw=5,th=2,tw=7;
+  const W=inner.w+pw*2+(tw)*2;
+  const H=inner.h+6;
+  const base=inner.base+3;
+  return{w:W,h:H,base,draw(svg,x,y){
+    const x1=x+tw,y1=y+2,x2=x+W-tw,y2=y+H-2;
+    if(type==='floor'||type==='both'){
+      // left bracket bottom
+      addLine(svg,x,y2,x+tw,y2);addLine(svg,x,y1+(type==='floor'?H-4:0),x,y2);
+      // right bracket bottom
+      addLine(svg,x2,y2,x2+tw,y2);addLine(svg,x2+tw,y1+(type==='floor'?H-4:0),x2+tw,y2);
+    }
+    if(type==='ceil'||type==='both'){
+      addLine(svg,x,y1,x+tw,y1);addLine(svg,x,y1,x,y2-(type==='ceil'?H-4:0));
+      addLine(svg,x2,y1,x2+tw,y1);addLine(svg,x2+tw,y1,x2+tw,y2-(type==='ceil'?H-4:0));
+    }
+    if(type==='floor'){
+      addLine(svg,x,y1,x,y2);addLine(svg,x2+tw,y1,x2+tw,y2);
+    }
+    if(type==='ceil'){
+      addLine(svg,x,y1,x,y2);addLine(svg,x2+tw,y1,x2+tw,y2);
+    }
+    inner.draw(svg,x+tw+pw,y+3);
+  }};
+}
+
+function addLine(svg,x1,y1,x2,y2){
+  const l=svgEl('line');
+  l.setAttribute('x1',x1);l.setAttribute('y1',y1);
+  l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+  l.setAttribute('stroke','#1a1a18');l.setAttribute('stroke-width','1');
+  svg.appendChild(l);
+}
+
+function svgEl(tag){
+  return document.createElementNS('http://www.w3.org/2000/svg',tag);
+}
+
+/* =====================================================================
+   SECTION 5 — LAYOUT  (AST → Box)
+   ===================================================================== */
+function layout(node){
+  if(!node)return textBox('?');
+  switch(node.k){
+    case'NUM':return textBox(node.v,FS);
+    case'STR':return hbox([textBox('"',FS,'#6b6960'),textBox(node.v,FS,'#6b6960'),textBox('"',FS,'#6b6960')]);
+    case'SYM':return textBox(node.v,FS);
+    case'CEL':return textBox(node.v,FSS,'#185FA5',true);
+    case'RNG':return hbox([
+      textBox(node.a,FSS,'#185FA5',true),
+      textBox(':',FSS,'#6b6960'),
+      textBox(node.b,FSS,'#185FA5',true)
+    ]);
+    case'NEG':return hbox([textBox('−',FS),layout(node.a)]);
+    case'GRP':return parenBox(layout(node.a));
+    case'POW':return supBox(layout(node.base),scaleBox(layout(node.exp),0.72));
+    case'BIN':return layoutBin(node);
+    case'FN': return layoutFn(node);
+    default:return textBox('?');
+  }
+}
+
+function scaleBox(box,scale){
+  // Returns a scaled version of a box (for superscripts etc.)
+  const w=box.w*scale,h=box.h*scale,base=box.base*scale;
+  return{w,h,base,draw(svg,x,y){
+    const g=svgEl('g');
+    g.setAttribute('transform',`translate(${x},${y}) scale(${scale})`);
+    box.draw(g,0,0);
+    svg.appendChild(g);
+  }};
+}
+
+function layoutBin(node){
+  const {op,l,r}=node;
+  if(op==='/'){
+    return fracBox(layout(l),layout(r));
+  }
+  const opSym=op==='*'?'×':op;
+  return hbox([layout(l),textBox(' '+opSym+' ',FS,'#444')],0,layout(r));
+}
+
+// Fix layoutBin to properly use hbox
+function layoutBin(node){
+  const {op,l,r}=node;
+  if(op==='/') return fracBox(layout(l),layout(r));
+  const opSym=op==='*'?'×':op;
+  const lb=layout(l),rb=layout(r);
+  const opb=textBox(' '+opSym+' ',FS,'#555');
+  return hbox([lb,opb,rb]);
+}
+
+function layoutFn(node){
+  const{name,args}=node;
+  const A=args.map(layout);
+  const L=i=>A[i]||textBox('?');
+  const argList=()=>{
+    const parts=[];
+    A.forEach((a,i)=>{if(i>0)parts.push(textBox(', ',FS,'#555'));parts.push(a);});
+    return parenBox(hbox(parts));
+  };
+
+  switch(name){
+    case'SUM':    return sumBox(argList());
+    case'PRODUCT':return prodBox(argList());
+    case'AVERAGE':case'AVG': return hbox([overlineBox(L(0))]);
+    case'SQRT':   return sqrtBox(L(0));
+    case'ABS':    return absBox(L(0));
+    case'MAX':    return hbox([textBox('max',FS,'#555',true),argList()]);
+    case'MIN':    return hbox([textBox('min',FS,'#555',true),argList()]);
+    case'COUNT':  return hbox([textBox('n',FS,'#555'),parenBox(L(0))]);
+    case'COUNTA': return hbox([textBox('n',FS,'#555'),parenBox(L(0))]);
+    case'LOG':
+      if(args.length===2) return hbox([textBox('log',FS,'#555'),subBox(L(1)),parenBox(L(0))]);
+      return hbox([textBox('log',FS,'#555'),parenBox(L(0))]);
+    case'LN':     return hbox([textBox('ln',FS,'#555'),parenBox(L(0))]);
+    case'EXP':    return supBox(textBox('e',FS),scaleBox(L(0),0.72));
+    case'SIN':    return hbox([textBox('sin',FS,'#555'),parenBox(L(0))]);
+    case'COS':    return hbox([textBox('cos',FS,'#555'),parenBox(L(0))]);
+    case'TAN':    return hbox([textBox('tan',FS,'#555'),parenBox(L(0))]);
+    case'PI':     return textBox('π',FS);
+    case'POWER':  return supBox(L(0),scaleBox(L(1),0.72));
+    case'MOD':    return hbox([L(0),textBox(' mod ',FS,'#555'),L(1)]);
+    case'ROUND':  return hbox([textBox('round',FS,'#555'),parenBox(hbox([L(0),textBox(', ',FS,'#555'),L(1)]))]);
+    case'INT':    return floorBox(L(0));
+    case'FLOOR':  return floorBox(L(0));
+    case'CEILING':return ceilBox(L(0));
+    case'IF':     return caseBox(L(0),L(1),args.length>2?L(2):textBox('—',FS));
+    case'IFERROR':return hbox([L(0),textBox('  else ',FS,'#6b6960'),L(1)]);
+    case'AND':{
+      const parts=[];A.forEach((a,i)=>{if(i>0)parts.push(textBox(' ∧ ',FS,'#555'));parts.push(a);});
+      return hbox(parts);
+    }
+    case'OR':{
+      const parts=[];A.forEach((a,i)=>{if(i>0)parts.push(textBox(' ∨ ',FS,'#555'));parts.push(a);});
+      return hbox(parts);
+    }
+    case'NOT':    return hbox([textBox('¬',FS,'#555'),parenBox(L(0))]);
+    case'SUMPRODUCT':{
+      const parts=[];A.forEach((a,i)=>{if(i>0)parts.push(textBox(' · ',FS,'#555'));parts.push(a);});
+      return sumBox(parenBox(hbox(parts)));
+    }
+    case'SUMIF':  return sumBox(hbox([L(0),textBox(' | ',FS,'#555'),L(1)]));
+    case'COUNTIF':return hbox([textBox('n',FS,'#555'),subBox(L(1)),parenBox(L(0))]);
+    case'STDEV':case'STDEVP': return hbox([textBox('σ',FS,'#555'),parenBox(L(0))]);
+    case'VAR':case'VARP':     return hbox([textBox('σ',FS,'#555'),supBox(textBox('',FS),scaleBox(textBox('2',FS),0.65)),parenBox(L(0))]);
+    case'MEDIAN': return hbox([textBox('x̃',FS,'#555'),parenBox(L(0))]);
+    case'VLOOKUP':return hbox([textBox('VLOOKUP',FSS,'#555'),parenBox(hbox([L(0),textBox(', ',FS,'#555'),L(1),textBox(', ',FS,'#555'),L(2)]))]);
+    case'INDEX':  return supBox(L(0),scaleBox(hbox([L(1),textBox(',',FSSS,'#555'),L(2)]),0.62));
+    case'MATCH':  return hbox([textBox('match',FS,'#555'),parenBox(hbox([L(0),textBox(', ',FS,'#555'),L(1)]))]);
+    default:      return hbox([textBox(name,FSS,'#555'),argList()]);
+  }
+}
+
+function overlineBox(inner){
+  const W=inner.w+4,H=inner.h+6,base=inner.base+6;
+  return{w:W,h:H,base,draw(svg,x,y){
+    inner.draw(svg,x+2,y+6);
+    const line=svgEl('line');
+    line.setAttribute('x1',x+1);line.setAttribute('y1',y+3);
+    line.setAttribute('x2',x+W-1);line.setAttribute('y2',y+3);
+    line.setAttribute('stroke','#1a1a18');line.setAttribute('stroke-width','1');
+    svg.appendChild(line);
+  }};
+}
+
+function subBox(inner){
+  // subscript: hangs below baseline right of parent
+  const s=scaleBox(inner,0.62);
+  // returned as a box that sits at the bottom
+  return{w:s.w,h:s.h,base:0,draw(svg,x,y){s.draw(svg,x,y);}};
+}
+
+/* =====================================================================
+   SECTION 6 — SVG RENDER
+   ===================================================================== */
+function renderBox(box){
+  const PAD=16;
+  const W=box.w+PAD*2;
+  const H=box.h+PAD*2;
+  const svg=svgEl('svg');
+  svg.setAttribute('width',W);
+  svg.setAttribute('height',H);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.setAttribute('class','math-svg');
+  box.draw(svg,PAD,PAD);
+  return svg;
+}
+</script>
+</body>
+</html>
